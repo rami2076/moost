@@ -254,15 +254,50 @@ struct SettingsScreen: View {
         Divider().padding(.vertical, 2)
     }
 
-    /// バージョン表示（更新チェックと更新実行はフッターの更新ボタンが担当: Issue #12 移植）。
+    /// バージョン表示 + 手動「更新を確認」（Issue #140）。
+    /// 更新の実行導線自体はフッターの更新ボタン（Issue #12 移植）と同じ
+    /// UpdateButtonView をその場で使い、モーダルは出さない（design.md 7章【5】）。
     private func versionSection() -> some View {
         VStack(alignment: .leading, spacing: 4) {
             label("バージョン")
             Text("Moost \(AppInfo.displayVersion)")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("更新を確認") { model.checkForUpdateNow() }
+                    .controlSize(.small)
+                    .disabled(model.manualUpdateCheck == .checking)
+                updateCheckStatus
+            }
         }
         .padding(.bottom, 4)
+    }
+
+    /// 「更新を確認」の結果表示。新版あり時は UpdateButtonView の full flow
+    /// （確認ピル → brew 実行 → 再起動）をインラインで提示する。
+    @ViewBuilder
+    private var updateCheckStatus: some View {
+        switch model.manualUpdateCheck {
+        case .idle:
+            EmptyView()
+        case .checking:
+            Text("確認しています…")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        case .upToDate:
+            Text("最新です")
+                .font(.system(size: 11))
+                .foregroundStyle(.green)
+        case .available(let info):
+            UpdateButtonView(update: info,
+                             isInstallBroken: false,
+                             copyAnimation: model.settings.copyAnimation)
+                .id(info.version)
+        case .failed:
+            Text("更新チェックに失敗しました。しばらくしてから再試行してください")
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+        }
     }
 
     private func label(_ text: String) -> some View {

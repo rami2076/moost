@@ -15,11 +15,28 @@ struct UpdateInfo: Equatable {
     let releaseURL: URL
 }
 
+/// 手動「更新を確認」（Issue #140）が区別できる結果。
+/// check() の nil は「最新」と「失敗」が潰れるため、設定画面の文言出しに使う。
+enum UpdateCheckOutcome: Equatable {
+    case upToDate
+    case available(UpdateInfo)
+    case failed
+}
+
 enum UpdateChecker {
     static let endpoint = URL(string: "https://github.com/rami2076/moost/releases/latest")!
 
     /// 新しいバージョンがあれば [UpdateInfo]、なければ nil。
+    /// （Flutter 版 Issue #12 の移植契約: 失敗も「更新なし」に潰して沈黙する）
     static func check(currentVersion: String) async -> UpdateInfo? {
+        if case .available(let info) = await checkOutcome(currentVersion: currentVersion) {
+            return info
+        }
+        return nil
+    }
+
+    /// 結果を upToDate / available / failed に分けて返す（#140 の設定画面用）。
+    static func checkOutcome(currentVersion: String) async -> UpdateCheckOutcome {
         let delegate = NoRedirectDelegate()
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 5
@@ -32,18 +49,27 @@ enum UpdateChecker {
         request.setValue("Moost/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         do {
             let (_, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse,
-                  (300..<400).contains(http.statusCode),
-                  let location = http.value(forHTTPHeaderField: "Location"),
-                  let releaseURL = URL(string: location, relativeTo: endpoint)?.absoluteURL,
-                  let tag = tagFromLocation(releaseURL) else {
-                return nil
-            }
-            guard isNewer(tag: tag, current: currentVersion) else { return nil }
-            return UpdateInfo(version: normalize(tag), releaseURL: releaseURL)
+            guard let http = response as? HTTPURLResponse else { return .failed }
+            return outcome(statusCode: http.statusCode,
+                           location: http.value(forHTTPHeaderField: "Location"),
+                           currentVersion: currentVersion)
         } catch {
-            return nil
+            return .failed
         }
+    }
+
+    /// HTTP 結果から成否を判定する純粋関数（テストはここを検証する）。
+    /// リダイレクト以外（200 など）は想定外レスポンス = failed。
+    static func outcome(statusCode: Int, location: String?,
+                        currentVersion: String) -> UpdateCheckOutcome {
+        guard (300..<400).contains(statusCode),
+              let location,
+              let releaseURL = URL(string: location, relativeTo: endpoint)?.absoluteURL,
+              let tag = tagFromLocation(releaseURL) else {
+            return .failed
+        }
+        guard isNewer(tag: tag, current: currentVersion) else { return .upToDate }
+        return .available(UpdateInfo(version: normalize(tag), releaseURL: releaseURL))
     }
 
     /// `…/releases/tag/v2.1.0-macos` の末尾からタグを取り出す。

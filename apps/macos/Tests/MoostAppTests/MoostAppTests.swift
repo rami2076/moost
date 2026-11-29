@@ -106,6 +106,55 @@ final class MoostAppTests: XCTestCase {
         XCTAssertEqual(model.screen, .newMemo(session))
     }
 
+    // MARK: - #140 手動「更新を確認」（設定画面の更新動線）
+
+    func test_check_for_update_now_available_sets_state_and_update_info() async {
+        let model = makeModel()
+        let info = UpdateInfo(version: "9.9.9-macos",
+                              releaseURL: URL(string: "https://example.com/release")!)
+        model.updateCheck = { _ in .available(info) }
+
+        model.checkForUpdateNow()
+        XCTAssertEqual(model.manualUpdateCheck, .checking)
+
+        await waitUntil { model.manualUpdateCheck == .available(info) }
+        XCTAssertEqual(model.updateInfo, info)
+    }
+
+    func test_check_for_update_now_up_to_date_keeps_update_info_nil() async {
+        let model = makeModel()
+        model.updateCheck = { _ in .upToDate }
+
+        model.checkForUpdateNow()
+        await waitUntil { model.manualUpdateCheck == .upToDate }
+        XCTAssertNil(model.updateInfo)
+    }
+
+    func test_check_for_update_now_failed_shows_failed_state() async {
+        let model = makeModel()
+        model.updateCheck = { _ in .failed }
+
+        model.checkForUpdateNow()
+        await waitUntil { model.manualUpdateCheck == .failed }
+        XCTAssertNil(model.updateInfo)
+    }
+
+    func test_check_for_update_now_ignores_repeats_while_checking() async {
+        let model = makeModel()
+        final class Box: @unchecked Sendable { var count = 0 }
+        let box = Box()
+        model.updateCheck = { _ in
+            box.count += 1
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            return .upToDate
+        }
+
+        model.checkForUpdateNow()
+        model.checkForUpdateNow()  // checking 中は無視されるべき
+        await waitUntil { model.manualUpdateCheck == .upToDate }
+        XCTAssertEqual(box.count, 1)
+    }
+
     // MARK: - #141 メモ行タップで編集画面へ（Dart 版 onTapMemo → EditMemoScreen の移植）
 
     func test_open_edit_memo_switches_screen_and_prefills_fields() {

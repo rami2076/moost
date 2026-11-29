@@ -166,6 +166,21 @@ final class AppModel: ObservableObject {
     private static let updateCheckInterval: TimeInterval = 5 * 60
     private var lastUpdateCheck: Date?
 
+    /// 手動「更新を確認」の状態（設定画面のバージョン欄が使う、Issue #140）。
+    enum ManualUpdateCheck: Equatable {
+        case idle
+        case checking
+        case upToDate
+        case available(UpdateInfo)
+        case failed
+    }
+    @Published private(set) var manualUpdateCheck: ManualUpdateCheck = .idle
+
+    /// 更新チェックの実装（テストから差し替え可能。既定は GitHub リダイレクト方式）。
+    var updateCheck: (String) async -> UpdateCheckOutcome = {
+        await UpdateChecker.checkOutcome(currentVersion: $0)
+    }
+
     /// 起動時・ポップオーバー表示時のチェック（一定時間空いた場合のみ再実行）。
     /// ネットワークを伴うため非同期で実行し、結果は published で画面に反映する。
     func checkForUpdateIfStale() {
@@ -176,9 +191,38 @@ final class AppModel: ObservableObject {
         lastUpdateCheck = Date()
         let currentVersion = AppInfo.displayVersion
         Task { [weak self] in
-            let found = await UpdateChecker.check(currentVersion: currentVersion)
+            guard let self else { return }
+            let outcome = await self.updateCheck(currentVersion)
             guard !Task.isCancelled else { return }
-            self?.updateInfo = found
+            // 旧契約どおり毎回再代入（最新/失敗で前の検出結果をクリアする）
+            if case .available(let found) = outcome {
+                self.updateInfo = found
+            } else {
+                self.updateInfo = nil
+            }
+        }
+    }
+
+    /// 設定画面の「更新を確認」ボタン（Issue #140）。再チェック間隔を待たず即実行し、
+    /// 最新/新版あり/失敗を区別して manualUpdateCheck に出す。
+    /// 新版あり時は updateInfo も更新するため、一覧フッターの更新ボタンも出る。
+    func checkForUpdateNow() {
+        if case .checking = manualUpdateCheck { return }
+        manualUpdateCheck = .checking
+        let currentVersion = AppInfo.displayVersion
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await self.updateCheck(currentVersion)
+            guard !Task.isCancelled else { return }
+            switch outcome {
+            case .upToDate:
+                self.manualUpdateCheck = .upToDate
+            case .available(let found):
+                self.updateInfo = found
+                self.manualUpdateCheck = .available(found)
+            case .failed:
+                self.manualUpdateCheck = .failed
+            }
         }
     }
 

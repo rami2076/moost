@@ -106,6 +106,24 @@ final class MoostAppTests: XCTestCase {
         XCTAssertEqual(model.screen, .newMemo(session))
     }
 
+    // MARK: - #141 メモ行タップで編集画面へ（Dart 版 onTapMemo → EditMemoScreen の移植）
+
+    func test_open_edit_memo_switches_screen_and_prefills_fields() {
+        let model = makeModel()
+        let now = Date()
+        let memo = Memo(id: "m1", agent: "pi", sessionId: "s1", title: "タイトル",
+                        tags: ["検証", "テスト"], body: "本文です", projectPath: "/tmp/p",
+                        createdAt: now, updatedAt: now)
+
+        model.openEditMemo(memo)
+
+        XCTAssertEqual(model.screen, .editMemo(memo))
+        XCTAssertEqual(model.editingMemoId, "m1")
+        XCTAssertEqual(model.editTitle, "タイトル")
+        XCTAssertEqual(model.editTags, "検証, テスト")
+        XCTAssertEqual(model.editBody, "本文です")
+    }
+
     func test_memo_cancel_discards_without_saving() async throws {
         let model = makeModel()
         let session = sampleSession()

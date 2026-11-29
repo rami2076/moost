@@ -14,6 +14,18 @@
 - Windows native 版（フェーズ D）の実装を進行中（C#/.NET 10 + WPF・コード共有なし・ADR-006）。
   進捗は EPIC #110 を参照。
 
+## macOS Unreleased
+
+### Added
+
+- 設定画面のバージョン欄に**「更新を確認」ボタン**を追加（Issue #140）。再チェック間隔を
+  待たず即実行し、結果をその場で表示する — 「最新です」／通信失敗時は
+  「更新チェックに失敗しました」／**新版あり時はその場で UpdateButtonView の full flow
+  （確認ピル → brew 実行 → 再起動）**。フッターの更新ボタン（Issue #12 移植）と
+  同じコンポーネントを再利用し、モーダルは出さない（design.md 7章【5】）。
+  UpdateChecker に upToDate / available / failed を区別する `checkOutcome` を追加
+  （既存 `check()` はマッパーとして契約不変）。
+
 ## macOS 2.5.0 - 2026-11-23
 
 ### Added

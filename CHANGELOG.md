@@ -14,6 +14,15 @@
 - Windows native 版（フェーズ D）の実装を進行中（C#/.NET 10 + WPF・コード共有なし・ADR-006）。
   進捗は EPIC #110 を参照。
 
+## macOS Unreleased
+
+### Fixed
+
+- **メモ行をクリックしても編集画面へ遷移しなかった**のを修正（Issue #141）。
+  Dart 版はメモ行タップ → EditMemoScreen（root_screen.dart の onTapMemo）だったが、
+  Swift ポートで MemoRow のタップハンドラが欠落していた（AppModel.openEditMemo は
+  実装済みだが UI からの経路が無い状態）。行内の復帰/コピー/削除ボタンは従来どおり。
+
 ## macOS 2.5.0 - 2026-11-23
 
 ### Added

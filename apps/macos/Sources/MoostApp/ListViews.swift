@@ -78,6 +78,9 @@ struct ListScreen: View {
                         MemoDeleteConfirmRow(memo: memo)
                     } else {
                         MemoRow(memo: memo)
+                            // 行タップでメモ編集画面へ（Dart 版 onTapMemo → EditMemoScreen の移植、#141）。
+                            // 行内の復帰/コピー/削除ボタンは Button のほうが先に吸収されるため干渉しない。
+                            .onTapGesture { model.openEditMemo(memo) }
                     }
                     Divider()
                 }
